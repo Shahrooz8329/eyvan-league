@@ -93,7 +93,17 @@ body.display{height:100vh;height:100dvh;overflow:hidden;background:#edf1ed}
 <section class="podium" id="podium"></section>
 <section class="list"><div class="listhead"><h2>رتبه‌بندی مشاوران</h2><span class="sub" id="updated">به‌روزرسانی خودکار</span></div><div class="rows" id="rows"></div></section>
 <section class="loginbox hidden" id="loginBox"><h2>ورود به پنل مدیریت</h2><div class="field"><label>ایمیل مدیر</label><input id="email" type="email" autocomplete="username" placeholder="ایمیل حساب Supabase"></div><div class="field"><label>رمز عبور</label><input id="password" type="password" autocomplete="current-password" placeholder="رمز عبور"></div><button class="btn primary" id="signIn">ورود</button></section>
-<section class="adminbox hidden" id="adminBox"><h2>مدیریت مشاوران</h2><div class="formgrid"><div class="field"><label>نام مشاور</label><input id="advisorName" placeholder="نام و نام خانوادگی"></div><div class="field"><label>مبلغ ورودی (تومان)</label><input id="advisorAmount" type="number" min="0" placeholder="مثلاً 2500000000"></div><div class="field"><label>عکس مشاور</label><input id="advisorPhoto" type="file" accept="image/png,image/jpeg,image/webp"></div><button class="btn primary" id="saveAdvisor">افزودن مشاور</button></div><div class="sub" style="margin-top:8px">برای ویرایش، مشاور را از فهرست انتخاب کن. عکس اختیاری است.</div><div class="tablewrap"><table><thead><tr><th>نام</th><th>مبلغ ورودی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="adminRows"></tbody></table></div></section>
+<section class="adminbox hidden" id="adminBox"><h2>مدیریت مشاوران</h2><div class="formgrid"><div class="field"><label>نام مشاور</label><input id="advisorName" placeholder="نام و نام خانوادگی"></div><div class="field"><label>مبلغ ورودی (تومان)</label><input id="advisorAmount" type="number" min="0" placeholder="مثلاً 2500000000"></div><div class="field"><label>عکس مشاور</label><input id="advisorPhoto" type="file" accept="image/png,image/jpeg,image/webp"></div><button class="btn primary" id="saveAdvisor">افزودن مشاور</button></div><div class="sub" style="margin-top:8px">برای ویرایش، مشاور را از فهرست انتخاب کن. عکس اختیاری است.</div><div class="tablewrap"><table><thead><tr><th>نام</th><th>مبلغ ورودی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="adminRows"></tbody></table></div><div style="margin-top:25px;padding:18px;border:1px solid #dce5de;border-radius:14px;background:#f8faf8">
+  <h3 style="margin:0 0 12px;color:#073d2c">مدیریت فصل‌های لیگ</h3>
+  <div class="field">
+    <label>عنوان فصل جدید</label>
+    <input id="newSeasonTitle" placeholder="مثلاً بهار ۱۴۰۶">
+  </div>
+  <button class="btn primary" id="finishSeasonBtn" style="margin-top:12px">
+    پایان فصل و شروع فصل جدید
+  </button>
+  <div id="seasonStatus" class="sub" style="margin-top:10px"></div>
+</div></section>
 <div class="foot">EYVAN REAL ESTATE · ADVISORS LEAGUE</div></div>
 <script>
 const SUPABASE_URL='https://gqxftviywgzuzzwlgxfc.supabase.co';
@@ -114,5 +124,36 @@ $('logoutBtn').onclick=async()=>{await db.auth.signOut();renderAdmin(false);stat
 window.editAdvisor=id=>{const a=advisors.find(x=>x.id===id);if(!a)return;editingId=id;$('advisorName').value=a.name;$('advisorAmount').value=a.incoming_amount;$('saveAdvisor').textContent='ذخیره تغییرات';window.scrollTo({top:$('adminBox').offsetTop,behavior:'smooth'})};
 window.deleteAdvisor=async id=>{if(!confirm('این مشاور حذف شود؟'))return;const {error}=await db.from('advisors').delete().eq('id',id);if(error){status('خطا در حذف: '+error.message,true);return}await load();};
 $('saveAdvisor').onclick=async()=>{const name=$('advisorName').value.trim(),amount=Number($('advisorAmount').value);if(!name||!Number.isFinite(amount)||amount<0){status('نام و مبلغ معتبر وارد کن.',true);return}const {data:{user}}=await db.auth.getUser();if(!user){status('ابتدا وارد حساب مدیر شو.',true);return}let photo_url=null;const file=$('advisorPhoto').files[0];if(file){if(file.size>5*1024*1024){status('حجم عکس باید کمتر از ۵ مگابایت باشد.',true);return}const ext=file.name.split('.').pop().toLowerCase(),path=`${user.id}/${crypto.randomUUID()}.${ext}`;const up=await db.storage.from('advisor-photos').upload(path,file,{upsert:false,contentType:file.type});if(up.error){status('خطا در آپلود عکس: '+up.error.message,true);return}photo_url=db.storage.from('advisor-photos').getPublicUrl(path).data.publicUrl}let result;if(editingId){const payload={name,incoming_amount:amount,updated_at:new Date().toISOString()};if(photo_url)payload.photo_url=photo_url;result=await db.from('advisors').update(payload).eq('id',editingId)}else{result=await db.from('advisors').insert({name,incoming_amount:amount,photo_url})}if(result.error){status('خطا در ذخیره: '+result.error.message,true);return}editingId=null;$('advisorName').value='';$('advisorAmount').value='';$('advisorPhoto').value='';$('saveAdvisor').textContent='افزودن مشاور';await load();status('اطلاعات با موفقیت ذخیره شد.')};
-db.auth.onAuthStateChange((_event,session)=>renderAdmin(!!session));load();setInterval(load,10000);
+$('finishSeasonBtn').onclick=async()=>{
+  const title=$('newSeasonTitle').value.trim();
+
+  if(!title){
+    $('seasonStatus').textContent='عنوان فصل جدید را وارد کن.';
+    return;
+  }
+
+  if(!confirm(`فصل فعلی آرشیو و فصل «${title}» شروع شود؟ این عملیات قابل برگشت نیست.`))return;
+
+  const btn=$('finishSeasonBtn');
+  btn.disabled=true;
+  $('seasonStatus').textContent='در حال انجام عملیات...';
+
+  try{
+    const {data,error}=await db.rpc('finish_and_start_season',{
+      new_season_title:title
+    });
+
+    if(error)throw error;
+
+    $('seasonStatus').textContent='فصل جدید با موفقیت شروع شد.';
+    $('newSeasonTitle').value='';
+    await load();
+
+  }catch(error){
+    $('seasonStatus').textContent='خطا: '+error.message;
+  }finally{
+    btn.disabled=false;
+  }
+};
+  db.auth.onAuthStateChange((_event,session)=>renderAdmin(!!session));load();setInterval(load,10000);
 </script></body></html>
